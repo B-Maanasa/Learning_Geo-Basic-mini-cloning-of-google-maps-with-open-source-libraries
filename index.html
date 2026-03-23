@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <title>OpenSource Mini Maps</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.css" />
+
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: sans-serif;
+        }
+
+        #map {
+            height: 100vh;
+            width: 100%;
+        }
+
+        /* UI Overlay Styling */
+        .ui-container {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 1000;
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            width: 300px;
+        }
+
+        #startBtn {
+            padding: 10px;
+            background: #28a745;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        #startBtn:disabled {
+            background: #ccc;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="ui-container">
+        <div id="origin-search-container" class="hidden">
+            <strong>Set Origin:</strong>
+            <div id="origin-geocoder"></div>
+        </div>
+        <strong>Set Destination:</strong>
+        <div id="dest-geocoder"></div>
+        <button id="startBtn" onclick="startNavigation()" disabled>START NAVIGATION</button>
+    </div>
+
+    <div id="map"></div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet-control-geocoder/dist/Control.Geocoder.js"></script>
+    <script src="https://unpkg.com/leaflet-routing-machine/dist/leaflet-routing-machine.js"></script>
+
+    <script>
+        // 1. Setup Map & Icons
+        const map = L.map('map').setView([17.3850, 78.4867], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        const greenIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-green.png', shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png', iconSize: [25, 41], iconAnchor: [12, 41] });
+        const blueIcon = new L.Icon({ iconUrl: 'https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png', shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/0.7.7/images/marker-shadow.png', iconSize: [25, 41], iconAnchor: [12, 41] });
+        const carIcon = L.icon({ iconUrl: 'https://cdn-icons-png.flaticon.com/512/744/744465.png', iconSize: [50, 50], iconAnchor: [25, 25] });
+
+        let startPt = null;
+        let endPt = null;
+        let originMarker, destMarker, routingControl;
+
+        // 2. Geolocation Request
+        map.locate({ setView: true, maxZoom: 15 });
+
+        map.on('locationfound', function (e) {
+            setOrigin(e.latlng, "Your Current Location");
+        });
+
+        map.on('locationerror', function () {
+            document.getElementById('origin-search-container').classList.remove('hidden');
+            alert("Location denied. Please search for an origin point manually.");
+        });
+
+        function setOrigin(latlng, label) {
+            startPt = latlng;
+            if (originMarker) map.removeLayer(originMarker);
+            originMarker = L.marker(latlng, { icon: greenIcon }).addTo(map).bindPopup(label).openPopup();
+            checkReady();
+        }
+
+        // 3. Search Bars Implementation
+        const originGeo = L.Control.geocoder({ defaultMarkGeocode: false, collapsed: false, placeholder: "Search origin..." })
+            .on('markgeocode', e => setOrigin(e.geocode.center, e.geocode.name))
+            .addTo(map);
+        document.getElementById('origin-geocoder').appendChild(originGeo.getContainer());
+
+        const destGeo = L.Control.geocoder({ defaultMarkGeocode: false, collapsed: false, placeholder: "Search destination..." })
+            .on('markgeocode', e => {
+                endPt = e.geocode.center;
+                if (destMarker) map.removeLayer(destMarker);
+                destMarker = L.marker(endPt, { icon: blueIcon }).addTo(map).bindPopup(e.geocode.name).openPopup();
+                checkReady();
+            })
+            .addTo(map);
+        document.getElementById('dest-geocoder').appendChild(destGeo.getContainer());
+
+        function checkReady() {
+            if (startPt && endPt) document.getElementById('startBtn').disabled = false;
+        }
+
+        // 4. Navigation Engine
+        function startNavigation() {
+            if (routingControl) map.removeControl(routingControl);
+
+            // Swap Marker: Green Pin -> Red Car
+            map.removeLayer(originMarker);
+            L.marker(startPt, { icon: carIcon }).addTo(map);
+
+            routingControl = L.Routing.control({
+                waypoints: [startPt, endPt],
+                show: false, // Hide the text instructions to keep UI clean
+                lineOptions: { styles: [{ color: 'red', weight: 5 }] }
+            }).addTo(map);
+
+            // Tiles closeup
+            map.flyTo(startPt, 18, { animate: true, duration: 2 });
+        }
+    </script>
+</body>
+
+</html>
